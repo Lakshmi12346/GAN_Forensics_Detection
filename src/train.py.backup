@@ -1,0 +1,122 @@
+import torch
+import torch.nn as nn
+import torch.optim as optim
+from tqdm import tqdm
+import os
+from fusion_model import EarlyStopping
+
+class Trainer:
+    def __init__(self, model, config_path='config.yaml'):
+        self.model = model
+        self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        self.model.to(self.device)
+        self.criterion = nn.CrossEntropyLoss()
+        self.optimizer = optim.Adam(self.model.parameters(), lr=0.001)
+        self.early_stopping = EarlyStopping(patience=10)
+        self.history = {'train_loss': [], 'val_loss': [], 'train_acc': [], 'val_acc': []}
+        self.best_val_acc = 0
+    
+    def train_epoch(self, train_loader):
+        self.model.train()
+        total_loss = 0
+        correct = 0
+        total = 0
+        
+        for batch in tqdm(train_loader, desc='Training'):
+            features = batch['features'].float().to(self.device)
+            labels = batch['label'].long().to(self.device)
+            
+            self.optimizer.zero_grad()
+            outputs, _ = self.model(features)
+            loss = self.criterion(outputs, labels)
+            loss.backward()
+            self.optimizer.step()
+            
+            total_loss += loss.item()
+            _, predicted = outputs.max(1)
+            total += labels.size(0)
+            correct += predicted.eq(labels).sum().item()
+        
+        return total_loss/len(train_loader), 100.*correct/total
+    
+    def validate(self, val_loader):
+        self.model.eval()
+        total_loss = 0
+        correct = 0
+        total = 0
+        
+        with torch.no_grad():
+            for batch in val_loader:
+                features = batch['features'].float().to(self.device)
+                labels = batch['label'].long().to(self.device)
+                
+                outputs, _ = self.model(features)
+                loss = self.criterion(outputs, labels)
+                total_loss += loss.item()
+                _, predicted = outputs.max(1)
+                total += labels.size(0)
+                correct += predicted.eq(labels).sum().item()
+        
+        return total_loss/len(val_loader), 100.*correct/total
+    
+    def train(self, train_loader, val_loader, num_epochs=30):
+        for epoch in range(num_epochs):
+            print(f'Epoch {epoch+1}/{num_epochs}')
+            
+            train_loss, train_acc = self.train_epoch(train_loader)
+            val_loss, val_acc = self.validate(val_loader)
+            
+            self.history['train_loss'].append(train_loss)
+            self.history['val_loss'].append(val_loss)
+            self.history['train_acc'].append(train_acc)
+            self.history['val_acc'].append(val_acc)
+            
+            print(f'Train Loss: {train_loss:.4f}, Train Acc: {train_acc:.2f}%')
+            print(f'Val Loss: {val_loss:.4f}, Val Acc: {val_acc:.2f}%')
+            
+            # Save best model if validation accuracy improves
+            if val_acc > self.best_val_acc:
+                self.best_val_acc = val_acc
+                self.save_model('best_model.pth')
+                print(f'Saved best model with validation accuracy: {val_acc:.2f}%')
+            
+            # Early stopping
+            if self.early_stopping(val_loss):
+                print('Early stopping')
+                break
+        
+        return self.history
+    
+    def save_model(self, filename):
+        model_dir = './models/saved_models'
+        os.makedirs(model_dir, exist_ok=True)
+        path = os.path.join(model_dir, filename)
+        torch.save({
+            'model_state_dict': self.model.state_dict(),
+            'optimizer_state_dict': self.optimizer.state_dict(),
+            'history': self.history,
+            'best_val_acc': self.best_val_acc
+        }, path)
+        print(f'Model saved to {path}')
+    
+    def load_model(self, filename):
+        model_dir = './models/saved_models'
+        path = os.path.join(model_dir, filename)
+        
+        if not os.path.exists(path):
+            print(f'Model file not found: {path}')
+            print('Using current model instead.')
+            return self
+        
+        checkpoint = torch.load(path, map_location=self.device)
+        self.model.load_state_dict(checkpoint['model_state_dict'])
+        
+        if 'optimizer_state_dict' in checkpoint:
+            self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
+        if 'history' in checkpoint:
+            self.history = checkpoint['history']
+        if 'best_val_acc' in checkpoint:
+            self.best_val_acc = checkpoint['best_val_acc']
+        
+        print(f'Model loaded from {path}')
+        return self

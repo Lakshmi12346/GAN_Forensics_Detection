@@ -1,0 +1,34 @@
+﻿data:
+  data_dir: "./data"
+  real_dir: "real"
+  fake_dir: "fake"
+  train_ratio: 0.7
+  val_ratio: 0.15
+  test_ratio: 0.15
+
+model:
+  type: mlp           # 'mlp' or 'cnn_transformer'
+  input_dim: 28  # Will be updated automatically - enhanced features
+  hidden_dims: [128, 64, 32]  # Deeper network for better feature learning
+  num_classes: 2
+  dropout: 0.4  # Moderate dropout
+
+training:
+  batch_size: 32
+  epochs: 100
+  learning_rate: 0.001  # Standard learning rate
+  weight_decay: 0.01  # Moderate L2 regularization
+  early_stopping_patience: 15
+
+paths:
+  model_save_dir: "./models/saved_models"
+  results_dir: "./results"
+  logs_dir: "./logs"
+
+features:
+  extractor: "enhanced"
+  use_frequency: false
+  use_texture: true
+  use_noise: true
+  denoise: false  # CRITICAL: Don't denoise - we need GAN artifacts!
+

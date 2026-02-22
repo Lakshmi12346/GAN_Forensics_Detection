@@ -1,0 +1,70 @@
+﻿import cv2
+import numpy as np
+from pathlib import Path
+import os
+
+class FeatureExtractor:
+    def __init__(self, config):
+        self.config = config
+        self.data_dir = Path("./data")
+        
+    def extract_features(self):
+        """Extract features from images in data directory."""
+        features = []
+        labels = []
+        
+        # Check for real images
+        real_dir = self.data_dir / "real"
+        if real_dir.exists():
+            for img_file in real_dir.glob("*.jpg"):
+                try:
+                    img = cv2.imread(str(img_file))
+                    if img is not None:
+                        # Simple feature extraction (grayscale mean, std)
+                        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+                        features.append([gray.mean(), gray.std()])
+                        labels.append(0)  # Real label
+                except:
+                    continue
+        
+        # Check for fake images
+        fake_dir = self.data_dir / "fake"
+        if fake_dir.exists():
+            for img_file in fake_dir.glob("*.jpg"):
+                try:
+                    img = cv2.imread(str(img_file))
+                    if img is not None:
+                        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+                        features.append([gray.mean(), gray.std()])
+                        labels.append(1)  # Fake label
+                except:
+                    continue
+        
+        if len(features) == 0:
+            # Create dummy data for testing
+            print("No images found. Creating dummy data...")
+            features = np.random.randn(140, 2).astype(np.float32)
+            labels = np.random.randint(0, 2, 140).astype(np.int64)
+        else:
+            features = np.array(features, dtype=np.float32)
+            labels = np.array(labels, dtype=np.int64)
+        
+        return features, labels
+    
+    def extract_all_features(self):
+        """Extract and split features."""
+        features, labels = self.extract_features()
+        
+        # Simple split
+        n_samples = len(labels)
+        n_train = int(0.7 * n_samples)
+        n_val = int(0.15 * n_samples)
+        
+        train_features = features[:n_train]
+        train_labels = labels[:n_train]
+        val_features = features[n_train:n_train+n_val]
+        val_labels = labels[n_train:n_train+n_val]
+        test_features = features[n_train+n_val:]
+        test_labels = labels[n_train+n_val:]
+        
+        return train_features, train_labels, val_features, val_labels, test_features, test_labels

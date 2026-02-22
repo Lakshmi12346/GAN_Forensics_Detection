@@ -1,0 +1,23 @@
+__pycache__/
+.venv/
+.env
+
+# Data and generated artifacts
+data/
+raw/
+results/
+logs/
+models/saved_models/
+models/model_history/
+
+# Local logs and temp files
+*.log
+*.tmp
+*.bak
+
+# Model artifacts
+*.pth
+*.pt
+*.h5
+*.onnx
+*.npz
